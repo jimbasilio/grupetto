@@ -26,6 +26,7 @@ import androidx.compose.runtime.setValue
 import android.view.ViewTreeObserver
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.foundation.background
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -124,6 +125,12 @@ fun ConfigurationPage(viewModel: ConfigurationViewModel) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text("Grupetto", fontSize = 30.sp, fontWeight = FontWeight.Bold)
                             Text("  /  RIDE CONSOLE", color = Color(0xFF34D399), fontSize = 11.sp, letterSpacing = 1.sp)
+                            if (viewModel.emulatedModel == null) {
+                                equipment?.takeIf { it.provider != null }?.let { status ->
+                                    Spacer(Modifier.width(12.dp))
+                                    EquipmentProviderBadge(status)
+                                }
+                            }
                             bike.externalControl?.let {
                                 Spacer(Modifier.width(12.dp))
                                 ExternalControlFlag(it)
@@ -819,6 +826,64 @@ private fun BasicSettings(
     }
 }
 
+internal fun equipmentCheckDetail(
+    status: EquipmentStatus?,
+    isTread: Boolean,
+    reporting: Boolean,
+    ergReady: Boolean,
+): String {
+    if (!reporting) {
+        val provider = status?.provider?.label
+        return if (provider != null) "$provider · Pedal or walk a few seconds" else "Pedal or walk a few seconds"
+    }
+    val base = when {
+        ergReady -> "ERG ready"
+        isTread -> "Reading speed and incline"
+        else -> "Reading power and cadence"
+    }
+    val provider = status?.provider?.label
+    return if (provider != null) "$provider · $base" else base
+}
+
+@Composable
+private fun EquipmentProviderBadge(status: EquipmentStatus) {
+    val provider = status.provider ?: return
+    val isAfferFree = provider.afferFree
+    val ok = status.connected && status.usbPermissionFor == null
+    val (bg, accent) = when {
+        !ok -> Color(0xFF2A2412) to Color(0xFFFBBF24)
+        isAfferFree -> Color(0xFF12301F) to Color(0xFF34D399)
+        else -> Color(0xFF13263A) to Color(0xFF60A5FA)
+    }
+    val label = if (ok) provider.label else "${provider.label} · waiting"
+    Surface(
+        color = bg,
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(6.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, accent.copy(alpha = 0.55f)),
+    ) {
+        Row(
+            Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Box(
+                Modifier
+                    .size(7.dp)
+                    .background(accent, androidx.compose.foundation.shape.CircleShape),
+            )
+            Text(
+                label,
+                color = accent,
+                fontSize = 12.sp,
+                lineHeight = 16.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
 @Composable
 internal fun EquipmentCheck(modifier: Modifier, status: EquipmentStatus?, isTread: Boolean, hasReadings: Boolean,
     ergReady: Boolean, onRequestUsb: () -> Unit) {
@@ -831,12 +896,7 @@ internal fun EquipmentCheck(modifier: Modifier, status: EquipmentStatus?, isTrea
     val reporting = status?.connected ?: hasReadings
     StatusCheck(modifier, reporting,
         if (reporting) "$machine found" else "Looking for the ${machine.lowercase()}",
-        when {
-            !reporting -> "Pedal or walk a few seconds"
-            ergReady -> "ERG ready"
-            isTread -> "Reading speed and incline"
-            else -> "Reading power and cadence"
-        })
+        equipmentCheckDetail(status, isTread, reporting, ergReady))
 }
 
 @Composable
